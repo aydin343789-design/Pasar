@@ -1,0 +1,53 @@
+name: Validate Pasargad feature branch
+
+on:
+  push:
+    branches: [feat/telegram-resilient-transport, fix/unified-contact-invite-avatar, fix/android-native-notifications, feat/owner-identity-recovery, fix/owner-recovery-device-auth-and-relay-errors, feat/native-mesh-integration]
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - 'scripts/**'
+      - 'plugins/**'
+      - 'cloudflare/worker/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'vite.config.ts'
+      - '.github/workflows/feature-validation.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm install
+      - name: Contact invite regression test
+        run: node --test tests/contact-invite-contract.test.mjs
+      - name: Native notification contract test
+        run: node --test tests/native-notifications-contract.test.mjs
+      - name: Owner identity recovery contract test
+        run: node --test tests/owner-recovery-contract.test.mjs
+
+      - name: Offline queue and chained relay test
+        run: npm install --prefix relay && npm run test:relay-chain
+
+      - name: Encrypted contacts backup contract test
+        run: node --test tests/contact-backup-contract.test.mjs
+      - name: Three-node mesh routing simulation
+        run: npx tsx scripts/test-pasargad-mesh-router.ts
+      - name: Signed social follow graph contract test
+        run: npx tsx scripts/test-pasargad-cyrus-follow.ts
+      - name: TypeScript validation
+        run: npx tsc --noEmit
+      - name: Build web app
+        run: npx vite build
+      - name: Validate Worker syntax
+        run: node --check cloudflare/worker/index.js
